@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>워드클라우드 - 강사 홈</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="card">
+    <h1>실시간 워드클라우드</h1>
+    <p class="desc">
+      새 세션을 만들면 참여 코드가 발급됩니다. 학생들에게 코드를 알려주고
+      <b>join.html</b> 페이지에서 입력하도록 안내하세요.
+    </p>
+    <button id="createBtn">새 세션 만들기</button>
+    <div id="msg" class="message"></div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script>
+    const createBtn = document.getElementById("createBtn");
+    const msg = document.getElementById("msg");
+
+    function randomCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    async function createRoom() {
+      createBtn.disabled = true;
+      msg.textContent = "세션 생성 중...";
+      msg.className = "message";
+
+      try {
+        let code = randomCode();
+        let snap = await db.ref("rooms/" + code).once("value");
+        let tries = 0;
+        while (snap.exists() && tries < 10) {
+          code = randomCode();
+          snap = await db.ref("rooms/" + code).once("value");
+          tries++;
+        }
+
+        await db.ref("rooms/" + code).set({
+          createdAt: firebase.database.ServerValue.TIMESTAMP,
+        });
+
+        window.location.href = "present.html?code=" + code;
+      } catch (err) {
+        console.error(err);
+        msg.textContent =
+          "세션 생성에 실패했습니다. firebase-config.js 설정을 확인하세요. (" + err.message + ")";
+        msg.className = "message error";
+        createBtn.disabled = false;
+      }
+    }
+
+    createBtn.addEventListener("click", createRoom);
+  </script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>워드클라우드 - 참여하기</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="card" id="step1">
+    <h1>세션 참여하기</h1>
+    <p class="desc">강사가 화면에 표시한 4자리 참여 코드를 입력하세요.</p>
+    <label for="codeInput">참여 코드</label>
+    <input type="text" id="codeInput" inputmode="numeric" maxlength="4" placeholder="예: 1234" />
+    <button id="joinBtn">입장하기</button>
+    <div id="msg1" class="message"></div>
+  </div>
+
+  <div class="card" id="step2" style="display:none;">
+    <h1>생각나는 단어를 적어주세요</h1>
+    <p class="desc">입력하신 후 보내기를 눌러주세요!</p>
+    <input type="text" id="word1" maxlength="20" placeholder="단어를 입력하세요" />
+    <button id="submitBtn">보내기</button>
+    <button class="secondary" id="backBtn">다른 코드로 입장</button>
+    <div id="msg2" class="message"></div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script>
+    const step1 = document.getElementById("step1");
+    const step2 = document.getElementById("step2");
+    const codeInput = document.getElementById("codeInput");
+    const joinBtn = document.getElementById("joinBtn");
+    const msg1 = document.getElementById("msg1");
+    const msg2 = document.getElementById("msg2");
+    const submitBtn = document.getElementById("submitBtn");
+    const backBtn = document.getElementById("backBtn");
+
+    let currentCode = null;
+
+    // URL에 ?code=1234 가 있으면 자동으로 채워줌 (강사 화면에서 QR/링크로 공유할 때 편의용)
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("code")) {
+      codeInput.value = params.get("code");
+    }
+
+    async function joinRoom() {
+      const code = codeInput.value.trim();
+      if (!/^\d{4}$/.test(code)) {
+        msg1.textContent = "4자리 숫자 코드를 입력하세요.";
+        msg1.className = "message error";
+        return;
+      }
+
+      joinBtn.disabled = true;
+      msg1.textContent = "확인 중...";
+      msg1.className = "message";
+
+      try {
+        const snap = await db.ref("rooms/" + code).once("value");
+        if (!snap.exists()) {
+          msg1.textContent = "존재하지 않는 코드입니다. 다시 확인해주세요.";
+          msg1.className = "message error";
+          joinBtn.disabled = false;
+          return;
+        }
+        currentCode = code;
+        step1.style.display = "none";
+        step2.style.display = "block";
+      } catch (err) {
+        console.error(err);
+        msg1.textContent = "연결에 실패했습니다. (" + err.message + ")";
+        msg1.className = "message error";
+        joinBtn.disabled = false;
+      }
+    }
+
+    async function submitWords() {
+      const wordInput = document.getElementById("word1");
+      const word = wordInput.value.trim();
+
+      if (!word) {
+        msg2.textContent = "단어를 입력하세요.";
+        msg2.className = "message error";
+        return;
+      }
+
+      submitBtn.disabled = true;
+      try {
+        await db.ref("rooms/" + currentCode + "/responses").push({
+          words: [word],
+          ts: firebase.database.ServerValue.TIMESTAMP,
+        });
+        msg2.textContent = "제출 완료! 강사 화면에 반영됩니다.";
+        msg2.className = "message success";
+        wordInput.value = "";
+        wordInput.focus();
+      } catch (err) {
+        console.error(err);
+        msg2.textContent = "제출에 실패했습니다. (" + err.message + ")";
+        msg2.className = "message error";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    joinBtn.addEventListener("click", joinRoom);
+    submitBtn.addEventListener("click", submitWords);
+    backBtn.addEventListener("click", () => {
+      step2.style.display = "none";
+      step1.style.display = "block";
+      msg1.textContent = "";
+      joinBtn.disabled = false;
+    });
+    codeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") joinRoom();
+    });
+    document.getElementById("word1").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitWords();
+    });
+  </script>
+</body>
+</html>
